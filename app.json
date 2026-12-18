@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "ORDERDESAIN",
+    "slug": "orderdesain-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "orderdesain",
+    "android": {
+      "package": "id.orderdesain.mobile",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#2563EB"
+      }
+    },
+    "plugins": [
+      "expo-secure-store"
+    ],
+    "extra": {
+      "apiUrl": "https://script.google.com/macros/s/AKfycbwad98kYo_4Ic2FLp9uavi6QxtqoFzzQeSTI1KPq15PFpIKnhXtViACChZWwFqBTeYrpg/exec"
+    }
+  }
+}
