@@ -99,7 +99,7 @@ export default function App(){
   const openPayment=(o?:Order)=>{const customer= o?.cid || (data?.customers||[]).find(c=>c.debt>0)?.id || '';if(!customer){Alert.alert('Tidak ada piutang','Belum ada pelanggan yang memiliki sisa tagihan.');return;}const c=data?.customers.find(x=>x.id===customer);setPayForm({customerId:customer,amount:String(c?.debt||''),paymentDate:today(),method:METHODS[0],kind:PAYTYPES[1],note:''});setModal('payment');};
   const savePayment=async()=>{const amount=Number(payForm.amount);if(!payForm.customerId||!Number.isFinite(amount)||amount<=0||!payForm.paymentDate){Alert.alert('Data belum valid','Pilih pelanggan, isi nominal lebih dari nol, dan tanggal pembayaran.');return;}setBusy(true);try{const note=[payForm.kind,payForm.note].filter(Boolean).join(' — ');const r=await api<any>('createCustomerPaymentFifo',[{customerId:payForm.customerId,amount,paymentDate:payForm.paymentDate,method:payForm.method,note}]);setModal(null);await load(true);Alert.alert('Berhasil',`${r.message} (${r.allocations} alokasi desain).`);}catch(e:any){Alert.alert('Gagal mencatat pembayaran',e.message);}finally{setBusy(false);}};
   const printPeriodInvoice=async()=>{
-    const monthRe=/^\\d{4}-(0[1-9]|1[0-2])$/;
+    const monthRe=/^\d{4}-(0[1-9]|1[0-2])$/;
     if(!periodForm.customerId||!monthRe.test(periodForm.startPeriod)||!monthRe.test(periodForm.endPeriod)||periodForm.startPeriod>periodForm.endPeriod){
       Alert.alert('Data belum valid','Pilih pelanggan, bulan awal, dan bulan akhir yang valid. Pastikan bulan awal tidak melewati bulan akhir.');
       return;
