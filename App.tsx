@@ -98,7 +98,68 @@ export default function App(){
   const archive= (o:Order)=>Alert.alert('Arsipkan order?',`${o.id} · ${o.project}\nData tidak dihapus permanen.`,[{text:'Batal',style:'cancel'},{text:'Arsipkan',style:'destructive',onPress:async()=>{try{const r=await api<any>('archiveWebOrder',[o.id]);await load(true);Alert.alert('Berhasil',r.message);}catch(e:any){Alert.alert('Gagal',e.message);}}}]);
   const openPayment=(o?:Order)=>{const customer= o?.cid || (data?.customers||[]).find(c=>c.debt>0)?.id || '';if(!customer){Alert.alert('Tidak ada piutang','Belum ada pelanggan yang memiliki sisa tagihan.');return;}const c=data?.customers.find(x=>x.id===customer);setPayForm({customerId:customer,amount:String(c?.debt||''),paymentDate:today(),method:METHODS[0],kind:PAYTYPES[1],note:''});setModal('payment');};
   const savePayment=async()=>{const amount=Number(payForm.amount);if(!payForm.customerId||!Number.isFinite(amount)||amount<=0||!payForm.paymentDate){Alert.alert('Data belum valid','Pilih pelanggan, isi nominal lebih dari nol, dan tanggal pembayaran.');return;}setBusy(true);try{const note=[payForm.kind,payForm.note].filter(Boolean).join(' — ');const r=await api<any>('createCustomerPaymentFifo',[{customerId:payForm.customerId,amount,paymentDate:payForm.paymentDate,method:payForm.method,note}]);setModal(null);await load(true);Alert.alert('Berhasil',`${r.message} (${r.allocations} alokasi desain).`);}catch(e:any){Alert.alert('Gagal mencatat pembayaran',e.message);}finally{setBusy(false);}};
-  const printPeriodInvoice=async()=>{const monthRe=/^\d{4}-(0[1-9]|1[0-2])$/;if(!periodForm.customerId||!monthRe.test(periodForm.startPeriod)||!monthRe.test(periodForm.endPeriod)||periodForm.startPeriod>periodForm.endPeriod){Alert.alert('Data belum valid','Pilih pelanggan, bulan awal, dan bulan akhir yang valid. Pastikan bulan awal tidak melewati bulan akhir.');return;}setBusy(true);try{const r=await api<any>('getOrCreatePeriodInvoice',[periodForm]);const rows=(r.rows||[]).map((x:any)=>`<tr><td>${x.orderId}</td><td>${x.project}</td><td>${x.name}</td><td>${x.qty}</td><td>${rupiah(x.subtotal)}</td><td>${rupiah(x.paid)}</td><td>${rupiah(x.debt)}</td><td>${x.status}</td></tr>`).join('');const sum=(k:string)=>(r.rows||[]).reduce((n:number,x:any)=>n+(Number(x[k])||0),0);const html=`<html><head><meta name=viewport content=width=device-width,initial-scale=1><style>body{font-family:Arial;padding:22px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #222;padding:6px;text-align:left}th{background:#f7f36b}h2{margin-bottom:4px}</style></head><body><h2>INVOICE PERIODE</h2><p>${r.customer} · ${r.period}<br>Snapshot: ${r.snapshotId}${r.frozen?' · Arsip tetap':''}</p><table><thead><tr><th>Order</th><th>Proyek</th><th>Desain</th><th>Qty</th><th>Tagihan</th><th>Dibayar</th><th>Sisa</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table><h3>Total Tagihan: ${rupiah(sum('subtotal'))}<br>Total Dibayar: ${rupiah(sum('paid'))}<br>Total Sisa: ${rupiah(sum('debt'))}</h3></body></html>`;await Print.printAsync({html});setModal(null);}catch(e:any){Alert.alert('Invoice periode gagal',e.message);}finally{setBusy(false);}};
+  const printPeriodInvoice=async()=>{
+    const monthRe=/^\\d{4}-(0[1-9]|1[0-2])$/;
+    if(!periodForm.customerId||!monthRe.test(periodForm.startPeriod)||!monthRe.test(periodForm.endPeriod)||periodForm.startPeriod>periodForm.endPeriod){
+      Alert.alert('Data belum valid','Pilih pelanggan, bulan awal, dan bulan akhir yang valid. Pastikan bulan awal tidak melewati bulan akhir.');
+      return;
+    }
+    setBusy(true);
+    try{
+      const r=await api<any>('getOrCreatePeriodInvoice',[periodForm]);
+      const st=data?.settings;
+      const esc=(v:any)=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]!));
+      const rows=(r.rows||[]).map((x:any)=>`<tr>
+        <td>${esc(x.orderId)}</td><td>${esc(x.project)}</td><td>${esc(x.name)}</td>
+        <td class="c">${Number(x.qty)||0}</td><td class="r">${rupiah(x.subtotal)}</td>
+        <td class="r">${rupiah(x.paid)}</td><td class="r">${rupiah(x.debt)}</td><td>${esc(x.status)}</td>
+      </tr>`).join('');
+      const sum=(k:string)=>(r.rows||[]).reduce((n:number,x:any)=>n+(Number(x[k])||0),0);
+      const totalBilled=sum('subtotal'),totalPaid=sum('paid'),totalDebt=sum('debt');
+      const contact=[st?.address?esc(st.address):'',st?.wa?'WhatsApp: '+esc(st.wa):''].filter(Boolean).join(' · ');
+      const paymentDetails=[
+        st?.bank?`<div><b>Transfer Bank</b><br>${esc(st.bank)}</div>`:'',
+        st?.dana?`<div><b>DANA</b><br>${esc(st.dana)}</div>`:'',
+        st?.owner?`<div><b>Atas Nama</b><br>${esc(st.owner)}</div>`:''
+      ].filter(Boolean).join('');
+      const html=`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+      <style>
+        @page{size:A4 landscape;margin:14mm}
+        *{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;padding:20px;font-size:11px}
+        .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #172033;padding-bottom:14px;margin-bottom:16px}
+        h1{font-size:23px;margin:0 0 5px;letter-spacing:.3px}.brand{font-size:11px;color:#59665f;line-height:1.5}
+        .doc{text-align:right}.doc strong{font-size:18px}.muted{color:#65736d}
+        .meta{display:flex;justify-content:space-between;gap:18px;margin:14px 0 18px}
+        .meta div{line-height:1.7}.meta b{display:inline-block;min-width:90px}
+        table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-size:10px}
+        th,td{border:1px solid #26342e;padding:7px 6px;vertical-align:top}
+        th{background:#f7f36b;text-align:left;font-weight:800}.r{text-align:right;white-space:nowrap}.c{text-align:center}
+        .totals{margin-left:auto;width:330px;border:2px solid #172033;padding:12px 14px}
+        .totalLine{display:flex;justify-content:space-between;padding:4px 0}.grand{font-size:15px;font-weight:900;border-top:1px solid #cbd5ce;margin-top:6px;padding-top:9px}
+        .payment{margin-top:24px;border-top:2px solid #172033;padding-top:12px}
+        .payment h3{margin:0 0 10px;font-size:13px}.paymentGrid{display:flex;gap:28px;flex-wrap:wrap;line-height:1.6}
+        .closing{margin-top:18px;white-space:pre-line;line-height:1.5}.foot{margin-top:20px;padding-top:8px;border-top:1px solid #d8dfda;color:#78857e;font-size:9px}
+      </style></head><body>
+        <div class="top"><div><h1>${esc(st?.name||'ORDERDESAIN')}</h1><div class="brand">${contact||' '}</div></div>
+          <div class="doc"><strong>INVOICE PERIODE</strong><br><span class="muted">${esc(r.snapshotId||'')}</span><br><span class="muted">Dicetak ${dateID(today())}</span></div>
+        </div>
+        <div class="meta"><div><b>Pelanggan</b>: ${esc(r.customer)}<br><b>Periode</b>: ${esc(r.period)}<br><b>Jumlah desain</b>: ${(r.rows||[]).length}</div>
+          <div style="text-align:right"><b>Status arsip</b>: ${r.frozen?'Snapshot tersimpan':'Snapshot baru'}<br><span class="muted">Seluruh desain dalam rentang periode, termasuk yang sudah lunas.</span></div>
+        </div>
+        <table><thead><tr><th>Order</th><th>Nama Proyek</th><th>Desain</th><th class="c">Qty</th><th class="r">Tagihan</th><th class="r">Dibayar</th><th class="r">Sisa</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
+        <div class="totals">
+          <div class="totalLine"><span>Total Tagihan</span><b>${rupiah(totalBilled)}</b></div>
+          <div class="totalLine"><span>Total Dibayar</span><b>${rupiah(totalPaid)}</b></div>
+          <div class="totalLine grand"><span>SISA TAGIHAN</span><span>${rupiah(totalDebt)}</span></div>
+        </div>
+        <div class="payment"><h3>PEMBAYARAN</h3><div class="paymentGrid">${paymentDetails||'<div>Informasi pembayaran belum diatur.</div>'}</div></div>
+        ${st?.closing?`<div class="closing">${esc(st.closing)}</div>`:''}
+        <div class="foot">${esc(st?.name||'ORDERDESAIN')} · Dokumen invoice periode pelanggan ${esc(r.customer)}.</div>
+      </body></html>`;
+      await Print.printAsync({html});
+      setModal(null);
+    }catch(e:any){Alert.alert('Invoice periode gagal',e.message);}finally{setBusy(false);}
+  };
   const saveCustomer=async()=>{
     const name=customerForm.name.trim();
     if(!name){Alert.alert('Nama wajib diisi','Masukkan nama pelanggan.');return;}
